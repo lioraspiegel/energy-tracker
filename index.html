@@ -12,7 +12,7 @@ body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#EFF6FF 0%,#
 h1{font-size:28px;font-weight:700;color:#1f2937;margin-bottom:8px;text-align:center}
 h2{font-size:24px;font-weight:700;color:#1f2937;margin-bottom:16px}
 h3{font-size:18px;font-weight:700;color:#1f2937;margin-bottom:12px}
-.subtitle{color:#6b7280;text-align:center;margin-bottom:48px}
+.subtitle{color:#6b7280;text-align:center;margin-bottom:24px}
 .btn{width:100%;height:56px;border:none;border-radius:12px;font-size:18px;font-weight:600;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px}
 .btn-primary{background:#3b82f6;color:#fff}
 .btn-primary:hover{background:#2563eb}
@@ -25,7 +25,8 @@ h3{font-size:18px;font-weight:700;color:#1f2937;margin-bottom:12px}
 .modal-content{background:#fff;border-radius:16px;padding:24px;max-width:500px;width:100%;max-height:90vh;overflow-y:auto}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid-11{display:grid;grid-template-columns:repeat(11,1fr);gap:4px}
-.day-btn{height:56px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer}
+.day-btn{height:56px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;position:relative}
+.day-btn.has-data{background:#22c55e}
 .input{width:100%;height:48px;border:2px solid #d1d5db;border-radius:8px;padding:0 12px;font-size:16px}
 .input:focus{outline:none;border-color:#3b82f6}
 select.input{padding:0 8px}
@@ -53,44 +54,465 @@ canvas{width:100%!important;height:100%!important}
 .mb-4{margin-bottom:16px}
 .mt-4{margin-top:16px}
 .text-sm{font-size:14px;color:#6b7280}
+.week-badge{background:#EFF6FF;color:#3b82f6;font-weight:700;padding:8px 16px;border-radius:20px;display:inline-block;margin-bottom:16px}
 </style>
 </head>
 <body>
 <div id="toast" class="toast"></div>
 <div id="app" class="container"></div>
 <script>
-const state={screen:'home',selectedDay:'',viewDay:'',activities:{},formData:{name:'',startTime:'09:00',endTime:'10:00',difficulty:null,pain:null}};
-const days=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const dayNames=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const timeOptions=[];
 for(let h=0;h<24;h++){
 timeOptions.push(`${h.toString().padStart(2,'0')}:00`);
 timeOptions.push(`${h.toString().padStart(2,'0')}:30`);
 }
-function loadActivities(){const stored=localStorage.getItem('energyActivities');if(stored)state.activities=JSON.parse(stored)}
-function saveActivities(){localStorage.setItem('energyActivities',JSON.stringify(state.activities))}
-function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('active');setTimeout(()=>t.classList.remove('active'),3000)}
-function calculateDuration(start,end){const[sh,sm]=start.split(':').map(Number);const[eh,em]=end.split(':').map(Number);let startMin=sh*60+sm;let endMin=eh*60+em;if(endMin<=startMin)endMin+=24*60;return endMin-startMin}
-function getDaySummary(acts){if(!acts||!acts.length)return'';const restWords=['מנוחה','הפסקה','שכיבה'];for(let i=0;i<acts.length;i++){const act=acts[i];if(restWords.some(w=>act.name.includes(w))&&act.duration>=90){const nextAct=acts[i+1];if(!nextAct)return'⚠️ נראה שהיום הסתיים בקריסה ארוכה. נסי לפזר הפסקות קצרות יותר';const gap=calculateDuration(act.endTime,nextAct.startTime);if(gap>=180)return'⚠️ נראה שהיום הסתיים בקריסה ארוכה'}}for(let i=1;i<acts.length;i++){const painInc=acts[i].pain-acts[i-1].pain;if(painInc>=3)return`⚠️ שים לב: ב'${acts[i].name}' (${acts[i].duration} דקות) הכאב עלה ב-${painInc} רמות`}for(let i=0;i<acts.length-1;i++){const act=acts[i];if(restWords.some(w=>act.name.includes(w))&&act.duration>=15&&act.duration<=60){const nextAct=acts[i+1];if(nextAct&&(nextAct.pain<=act.pain-1||nextAct.pain===act.pain)){if(i+2<acts.length)return`✓ ההפסקה של ${act.duration} דקות עזרה!`}}}if(acts.length>=3){const painDiff=acts[acts.length-1].pain-acts[0].pain;if(painDiff>=0&&painDiff<=2)return'💙 יום מאוזן!'}let bigJumps=0;for(let i=1;i<acts.length;i++){if(acts[i].pain-acts[i-1].pain>=3)bigJumps++}if(bigJumps>=2)return'⚠️ היום היה עמוס';return''}
-function renderHomeScreen(){return`<div style="padding-top:80px"><div style="text-align:center;margin-bottom:16px"><h1>ניהול אנרגטי יומי</h1><p class="subtitle">עקבו אחר הפעילויות שלכם ולמדו דפוסים</p></div><button class="btn btn-primary" onclick="showDayPicker()">תיעוד יום חדש</button><button class="btn btn-secondary mt-4" onclick="goToStats()"><span>📊</span><span>סטטיסטיקות</span></button></div>`}
-function renderRecordingScreen(){const acts=state.activities[state.selectedDay]||[];return`<div class="card"><h2>תיעוד יום ${state.selectedDay}</h2><p class="text-sm">הוסיפי את הפעילויות שעשית היום</p></div>${acts.map(act=>`<div class="activity-card"><div class="activity-header"><span class="activity-name">${act.name}</span><span class="activity-time">${act.startTime}-${act.endTime}</span></div><div class="activity-details"><span>משך:${act.duration} דקות</span><span>קושי:${act.difficulty}</span><span>כאב:${act.pain}</span></div><div style="display:flex;gap:8px"><button class="btn btn-secondary btn-small" onclick="editActivity(${act.id})">✏️ עריכה</button><button class="btn btn-gray btn-small" style="background:#fee2e2;color:#991b1b" onclick="deleteActivity(${act.id})">🗑️ מחיקה</button></div></div>`).join('')}<button class="btn btn-primary mb-4" onclick="showActivityForm()"><span>+</span><span>הוסף פעילות</span></button>${acts.length>0?'<button class="btn btn-success mb-4" onclick="saveDay()">סיימתי - שמור יום</button>':''}<button class="btn btn-gray" onclick="goHome()">חזרה</button>`}
-function renderStatsScreen(){const acts=state.activities[state.viewDay]||[];return`<div class="card"><div class="nav-header"><button class="nav-btn" onclick="navigateDay(-1)">◀</button><h2>יום ${state.viewDay}</h2><button class="nav-btn" onclick="navigateDay(1)">▶</button></div><div class="summary-box">${getDaySummary(acts)||'התחילי לתעד פעילויות'}</div>${acts.length>0?'<h3>גרף יומי</h3><div class="chart"><canvas id="dailyChart"></canvas></div>':''}<h3>גרף שבועי</h3><div class="chart"><canvas id="weeklyChart"></canvas></div></div><button class="btn btn-gray" onclick="goHome()">חזרה</button>`}
-function showDayPicker(){const m=document.createElement('div');m.className='modal active';m.innerHTML=`<div class="modal-content"><h2 style="text-align:center">באיזה יום?</h2><div class="grid-2">${days.map(d=>`<button class="day-btn" onclick="selectDay('${d}')">${d}</button>`).join('')}</div><button class="btn btn-gray mt-4" onclick="closeModal()">ביטול</button></div>`;document.body.appendChild(m)}
-function selectDay(d){state.selectedDay=d;state.viewDay=d;state.screen='recording';closeModal();render()}
-function deleteActivity(id){if(!confirm('למחוק?'))return;const acts=state.activities[state.selectedDay]||[];state.activities[state.selectedDay]=acts.filter(a=>a.id!==id);saveActivities();showToast('✓ נמחק');render()}
-function editActivity(id){const acts=state.activities[state.selectedDay]||[];const act=acts.find(a=>a.id===id);if(!act)return;state.formData={name:act.name,startTime:act.startTime,endTime:act.endTime,difficulty:act.difficulty,pain:act.pain,editingId:id};showActivityForm(true)}
-function showActivityForm(isEdit=false){const m=document.createElement('div');m.className='modal active';m.innerHTML=`<div class="modal-content"><h2>${isEdit?'עריכה':'הוספה'}</h2><div class="mb-4"><label>שם</label><input type="text" class="input" id="actName" value="${state.formData.name}"></div><div class="grid-2 mb-4"><div><label>התחלה</label><select class="input" id="actStart">${timeOptions.map(t=>`<option value="${t}"${t===state.formData.startTime?' selected':''}>${t}</option>`).join('')}</select></div><div><label>סיום</label><select class="input" id="actEnd">${timeOptions.map(t=>`<option value="${t}"${t===state.formData.endTime?' selected':''}>${t}</option>`).join('')}</select></div></div><p class="text-sm" style="text-align:center;margin-bottom:16px" id="duration"></p><div class="mb-4"><label>קושי (0-10)</label><div class="grid-11">${Array.from({length:11},(_,i)=>`<button class="color-btn color-${i}${state.formData.difficulty===i?' selected':''}" data-type="difficulty" data-value="${i}" onclick="selectRating('difficulty',${i})">${i}</button>`).join('')}</div></div><div class="mb-4"><label>כאב (0-10)</label><div class="grid-11">${Array.from({length:11},(_,i)=>`<button class="color-btn color-${i}${state.formData.pain===i?' selected':''}" data-type="pain" data-value="${i}" onclick="selectRating('pain',${i})">${i}</button>`).join('')}</div></div><button class="btn btn-primary" onclick="addActivity()">${isEdit?'עדכן':'שמור'}</button><button class="btn btn-gray mt-4" onclick="closeModal()">חזרה</button></div>`;document.body.appendChild(m);updateDuration();document.getElementById('actStart').addEventListener('change',updateDuration);document.getElementById('actEnd').addEventListener('change',updateDuration)}
-function updateDuration(){const s=document.getElementById('actStart').value;const e=document.getElementById('actEnd').value;const d=calculateDuration(s,e);document.getElementById('duration').textContent=`משך: ${d} דקות`}
-function selectRating(type,val){state.formData[type]=val;document.querySelectorAll(`[data-type="${type}"]`).forEach(b=>b.classList.toggle('selected',parseInt(b.dataset.value)===val))}
-function addActivity(){const name=document.getElementById('actName').value;const startTime=document.getElementById('actStart').value;const endTime=document.getElementById('actEnd').value;const{difficulty,pain,editingId}=state.formData;if(!name||difficulty===null||pain===null){showToast('⚠️ מלא את כל השדות');return}const duration=calculateDuration(startTime,endTime);if(duration<=0){showToast('⚠️ שעת סיום חייבת אחרי התחלה');return}const acts=state.activities[state.selectedDay]||[];const activity={id:editingId||Date.now(),name,startTime,endTime,duration,difficulty,pain};if(editingId){state.activities[state.selectedDay]=acts.map(a=>a.id===editingId?activity:a);showToast('✓ עודכן')}else{state.activities[state.selectedDay]=[...acts,activity];showToast('✓ נשמר')}state.activities[state.selectedDay].sort((a,b)=>{const[ah,am]=a.startTime.split(':').map(Number);const[bh,bm]=b.startTime.split(':').map(Number);return(ah*60+am)-(bh*60+bm)});saveActivities();state.formData={name:'',startTime:'09:00',endTime:'10:00',difficulty:null,pain:null};closeModal();render()}
-function saveDay(){showToast('✓ היום נשמר');setTimeout(()=>{state.screen='stats';render()},500)}
-function goToStats(){const rec=days.filter(d=>state.activities[d]&&state.activities[d].length>0);if(!rec.length){showToast('⚠️ אין ימים');return}state.viewDay=rec[rec.length-1];state.screen='stats';render()}
-function navigateDay(dir){const rec=days.filter(d=>state.activities[d]&&state.activities[d].length>0);const idx=rec.indexOf(state.viewDay);if(dir===-1&&idx>0)state.viewDay=rec[idx-1];else if(dir===1&&idx<rec.length-1)state.viewDay=rec[idx+1];render()}
-function goHome(){state.screen='home';render()}
-function closeModal(){document.querySelectorAll('.modal').forEach(m=>m.remove())}
-function drawDailyChart(){const canvas=document.getElementById('dailyChart');if(!canvas)return;const ctx=canvas.getContext('2d');const acts=state.activities[state.viewDay]||[];if(!acts.length)return;const w=canvas.width=canvas.offsetWidth;const h=canvas.height=canvas.offsetHeight;const p=40,bp=60;ctx.clearRect(0,0,w,h);ctx.strokeStyle='#e5e7eb';ctx.lineWidth=1;for(let i=0;i<=10;i++){const y=p+(h-p-bp)*(1-i/10);ctx.beginPath();ctx.moveTo(p,y);ctx.lineTo(w-p,y);ctx.stroke();ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='right';ctx.fillText(i,p-5,y+4)}ctx.strokeStyle='#3b82f6';ctx.lineWidth=2;ctx.beginPath();acts.forEach((act,i)=>{const x=p+(w-2*p)*(i/(acts.length-1||1));const y=p+(h-p-bp)*(1-act.pain/10);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();acts.forEach((act,i)=>{const x=p+(w-2*p)*(i/(acts.length-1||1));const y=p+(h-p-bp)*(1-act.pain/10);ctx.fillStyle='#3b82f6';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()});ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='center';const isMobile=w<600;if(isMobile&&acts.length>3){[0,Math.floor(acts.length/2),acts.length-1].forEach(idx=>{const x=p+(w-2*p)*(idx/(acts.length-1||1));ctx.fillText(acts[idx].startTime,x,h-bp+20)})}else{acts.forEach((act,i)=>{const x=p+(w-2*p)*(i/(acts.length-1||1));ctx.fillText(act.startTime,x,h-bp+20)})}ctx.fillStyle='#374151';ctx.font='bold 14px Arial';ctx.fillText('שעות היום',w/2,h-10);ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);ctx.fillText('רמת כאב (VAS)',0,0);ctx.restore()}
-function drawWeeklyChart(){const canvas=document.getElementById('weeklyChart');if(!canvas)return;const ctx=canvas.getContext('2d');const w=canvas.width=canvas.offsetWidth;const h=canvas.height=canvas.offsetHeight;const p=40,bp=60;ctx.clearRect(0,0,w,h);const data=days.map(day=>{const acts=state.activities[day]||[];if(!acts.length)return{avg:0,color:'#e5e7eb'};const avg=acts.reduce((s,a)=>s+a.pain,0)/acts.length;const isSuccess=acts.length>=3&&(acts[acts.length-1].pain-acts[0].pain)<=2;return{avg,color:isSuccess?'#22c55e':'#ef4444'}});const barWidth=(w-2*p)/days.length-10;data.forEach((d,i)=>{const x=p+i*((w-2*p)/days.length)+5;const barHeight=(h-p-bp)*(d.avg/10);const y=h-bp-barHeight;ctx.fillStyle=d.color;ctx.fillRect(x,y,barWidth,barHeight);ctx.fillStyle='#374151';ctx.font='12px Arial';ctx.textAlign='center';ctx.fillText(days[i],x+barWidth/2,h-bp+20)});for(let i=0;i<=10;i++){const y=p+(h-p-bp)*(1-i/10);ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='right';ctx.fillText(i,p-5,y+4)}ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);ctx.fillStyle='#374151';ctx.font='bold 14px Arial';ctx.textAlign='center';ctx.fillText('רמת כאב (VAS)',0,0);ctx.restore()}
-function render(){const app=document.getElementById('app');if(state.screen==='home')app.innerHTML=renderHomeScreen();else if(state.screen==='recording')app.innerHTML=renderRecordingScreen();else if(state.screen==='stats'){app.innerHTML=renderStatsScreen();setTimeout(()=>{drawDailyChart();drawWeeklyChart()},100)}}
-loadActivities();
+
+const state={
+screen:'home',
+selectedDay:'',
+viewDay:'',
+weeks:{},
+weekOrder:[],
+currentWeekId:'',
+viewWeekId:'',
+formData:{name:'',startTime:'09:00',endTime:'10:00',difficulty:null,pain:null}
+};
+
+function loadData(){
+const stored=localStorage.getItem('energyTrackerData');
+if(stored){
+const parsed=JSON.parse(stored);
+state.weeks=parsed.weeks||{};
+state.weekOrder=parsed.weekOrder||[];
+state.currentWeekId=parsed.currentWeekId||'';
+}
+if(!state.weekOrder.length){
+createNewWeek();
+}else{
+state.viewWeekId=state.currentWeekId;
+}
+}
+
+function saveData(){
+localStorage.setItem('energyTrackerData',JSON.stringify({weeks:state.weeks,weekOrder:state.weekOrder,currentWeekId:state.currentWeekId}));
+}
+
+function createNewWeek(){
+const weekId='week_'+Date.now();
+const weekNum=state.weekOrder.length+1;
+state.weeks[weekId]={label:`שבוע ${weekNum}`,days:{}};
+state.weekOrder.push(weekId);
+state.currentWeekId=weekId;
+state.viewWeekId=weekId;
+saveData();
+}
+
+function getCurrentWeekDays(){
+return state.weeks[state.currentWeekId]?state.weeks[state.currentWeekId].days:{};
+}
+
+function getViewWeekDays(){
+return state.weeks[state.viewWeekId]?state.weeks[state.viewWeekId].days:{};
+}
+
+function showToast(msg){
+const t=document.getElementById('toast');
+t.textContent=msg;
+t.classList.add('active');
+setTimeout(()=>t.classList.remove('active'),3000);
+}
+
+function calculateDuration(start,end){
+const[sh,sm]=start.split(':').map(Number);
+const[eh,em]=end.split(':').map(Number);
+let startMin=sh*60+sm;
+let endMin=eh*60+em;
+if(endMin<=startMin)endMin+=24*60;
+return endMin-startMin;
+}
+
+function getDaySummary(acts){
+if(!acts||!acts.length)return'';
+const restWords=['מנוחה','הפסקה','שכיבה'];
+for(let i=0;i<acts.length;i++){
+const act=acts[i];
+if(restWords.some(w=>act.name.includes(w))&&act.duration>=90){
+const nextAct=acts[i+1];
+if(!nextAct)return'⚠️ נראה שהיום הסתיים בקריסה ארוכה. נסי לפזר הפסקות קצרות יותר';
+const gap=calculateDuration(act.endTime,nextAct.startTime);
+if(gap>=180)return'⚠️ נראה שהיום הסתיים בקריסה ארוכה';
+}
+}
+for(let i=1;i<acts.length;i++){
+const painInc=acts[i].pain-acts[i-1].pain;
+if(painInc>=3)return`⚠️ שים לב: ב'${acts[i].name}' (${acts[i].duration} דקות) הכאב עלה ב-${painInc} רמות`;
+}
+for(let i=0;i<acts.length-1;i++){
+const act=acts[i];
+if(restWords.some(w=>act.name.includes(w))&&act.duration>=15&&act.duration<=60){
+const nextAct=acts[i+1];
+if(nextAct&&(nextAct.pain<=act.pain-1||nextAct.pain===act.pain)){
+if(i+2<acts.length)return`✓ ההפסקה של ${act.duration} דקות עזרה!`;
+}
+}
+}
+if(acts.length>=3){
+const painDiff=acts[acts.length-1].pain-acts[0].pain;
+if(painDiff>=0&&painDiff<=2)return'💙 יום מאוזן!';
+}
+let bigJumps=0;
+for(let i=1;i<acts.length;i++){
+if(acts[i].pain-acts[i-1].pain>=3)bigJumps++;
+}
+if(bigJumps>=2)return'⚠️ היום היה עמוס';
+return'';
+}
+
+function renderHomeScreen(){
+const weekLabel=state.weeks[state.currentWeekId]?state.weeks[state.currentWeekId].label:'';
+const daysInWeek=Object.keys(getCurrentWeekDays()).filter(d=>getCurrentWeekDays()[d].length>0).length;
+return`<div style="padding-top:60px">
+<div style="text-align:center;margin-bottom:16px">
+<h1>ניהול אנרגטי יומי</h1>
+<p class="subtitle">עקבו אחר הפעילויות שלכם ולמדו דפוסים</p>
+<div class="week-badge">${weekLabel} (${daysInWeek}/7 ימים)</div>
+</div>
+<button class="btn btn-primary" onclick="showDayPicker()">תיעוד יום חדש</button>
+<button class="btn btn-secondary mt-4" onclick="goToStats()"><span>📊</span><span>סטטיסטיקות</span></button>
+<button class="btn btn-gray mt-4" onclick="confirmNewWeek()"><span>🆕</span><span>התחל שבוע חדש</span></button>
+${state.weekOrder.length>1?'<button class="btn btn-secondary mt-4" onclick="showWeekPicker()"><span>📅</span><span>עבור לשבוע אחר</span></button>':''}
+</div>`;
+}
+
+function confirmNewWeek(){
+showConfirmModal('להתחיל שבוע חדש? הנתונים של השבוע הנוכחי יישמרו ותוכלי לחזור אליהם בכל עת.',()=>{
+createNewWeek();
+showToast('✓ שבוע חדש התחיל');
+render();
+});
+}
+
+function showWeekPicker(){
+const m=document.createElement('div');
+m.className='modal active';
+m.innerHTML=`<div class="modal-content">
+<h2 style="text-align:center">בחרי שבוע</h2>
+${state.weekOrder.map(wid=>{
+const w=state.weeks[wid];
+const count=Object.keys(w.days).filter(d=>w.days[d].length>0).length;
+const isCurrent=wid===state.currentWeekId;
+return`<button class="btn ${isCurrent?'btn-primary':'btn-secondary'} mb-4" onclick="switchToWeek('${wid}')">${w.label} (${count}/7 ימים)${isCurrent?' - נוכחי':''}</button>`;
+}).join('')}
+<button class="btn btn-gray mt-4" onclick="closeModal()">ביטול</button>
+</div>`;
+document.body.appendChild(m);
+}
+
+function switchToWeek(weekId){
+state.currentWeekId=weekId;
+state.viewWeekId=weekId;
+saveData();
+closeModal();
+showToast('✓ עברת לשבוע אחר');
+render();
+}
+
+function renderRecordingScreen(){
+const acts=getCurrentWeekDays()[state.selectedDay]||[];
+const weekLabel=state.weeks[state.currentWeekId].label;
+return`<div class="card">
+<div class="week-badge">${weekLabel}</div>
+<h2>תיעוד יום ${state.selectedDay}</h2>
+<p class="text-sm">הוסיפי את הפעילויות שעשית היום</p>
+</div>
+${acts.map(act=>`<div class="activity-card">
+<div class="activity-header"><span class="activity-name">${act.name}</span><span class="activity-time">${act.startTime}-${act.endTime}</span></div>
+<div class="activity-details"><span>משך:${act.duration} דקות</span><span>קושי:${act.difficulty}</span><span>כאב:${act.pain}</span></div>
+<div style="display:flex;gap:8px">
+<button class="btn btn-secondary btn-small" onclick="editActivity(${act.id})">✏️ עריכה</button>
+<button class="btn btn-gray btn-small" style="background:#fee2e2;color:#991b1b" onclick="deleteActivity(${act.id})">🗑️ מחיקה</button>
+</div>
+</div>`).join('')}
+<button class="btn btn-primary mb-4" onclick="showActivityForm()"><span>+</span><span>הוסף פעילות</span></button>
+${acts.length>0?'<button class="btn btn-success mb-4" onclick="saveDay()">סיימתי - שמור יום</button>':''}
+${acts.length>0?'<button class="btn btn-gray mb-4" style="background:#fee2e2;color:#991b1b" onclick="deleteWholeDay()">🗑️ מחק את כל היום</button>':''}
+<button class="btn btn-gray" onclick="goHome()">חזרה</button>`;
+}
+
+function renderStatsScreen(){
+const viewDays=getViewWeekDays();
+const acts=viewDays[state.viewDay]||[];
+const weekLabel=state.weeks[state.viewWeekId]?state.weeks[state.viewWeekId].label:'';
+return`<div class="card">
+<div class="week-badge">${weekLabel}</div>
+<div class="nav-header">
+<button class="nav-btn" onclick="navigateDay(-1)">◀</button>
+<h2>יום ${state.viewDay}</h2>
+<button class="nav-btn" onclick="navigateDay(1)">▶</button>
+</div>
+<div class="summary-box">${getDaySummary(acts)||'התחילי לתעד פעילויות'}</div>
+${acts.length>0?'<h3>גרף יומי</h3><div class="chart"><canvas id="dailyChart"></canvas></div>':''}
+<h3>גרף שבועי</h3>
+<div class="chart"><canvas id="weeklyChart"></canvas></div>
+${state.weekOrder.length>1?'<button class="btn btn-secondary mb-4" onclick="showWeekPicker()"><span>📅</span><span>עבור לשבוע אחר</span></button>':''}
+</div>
+<button class="btn btn-gray" onclick="goHome()">חזרה</button>`;
+}
+
+function showDayPicker(){
+const m=document.createElement('div');
+m.className='modal active';
+const weekDays=getCurrentWeekDays();
+m.innerHTML=`<div class="modal-content">
+<h2 style="text-align:center">באיזה יום?</h2>
+<div class="grid-2">${dayNames.map(d=>{
+const hasData=weekDays[d]&&weekDays[d].length>0;
+return`<button class="day-btn ${hasData?'has-data':''}" onclick="selectDay('${d}')">${d}${hasData?' ✓':''}</button>`;
+}).join('')}</div>
+<button class="btn btn-gray mt-4" onclick="closeModal()">ביטול</button>
+</div>`;
+document.body.appendChild(m);
+}
+
+function selectDay(d){
+state.selectedDay=d;
+state.viewDay=d;
+state.viewWeekId=state.currentWeekId;
+state.screen='recording';
+closeModal();
+render();
+}
+
+function deleteActivity(id){
+showConfirmModal('למחוק את הפעילות?',()=>{
+const acts=getCurrentWeekDays()[state.selectedDay]||[];
+state.weeks[state.currentWeekId].days[state.selectedDay]=acts.filter(a=>a.id!==id);
+saveData();
+showToast('✓ נמחק');
+render();
+});
+}
+
+function deleteWholeDay(){
+showConfirmModal(`האם את בטוחה שאת רוצה למחוק את כל הפעילויות של יום ${state.selectedDay}?`,()=>{
+state.weeks[state.currentWeekId].days[state.selectedDay]=[];
+saveData();
+showToast('✓ כל הפעילויות של היום נמחקו');
+render();
+});
+}
+
+function editActivity(id){
+const acts=getCurrentWeekDays()[state.selectedDay]||[];
+const act=acts.find(a=>a.id===id);
+if(!act)return;
+state.formData={name:act.name,startTime:act.startTime,endTime:act.endTime,difficulty:act.difficulty,pain:act.pain,editingId:id};
+showActivityForm(true);
+}
+
+function showActivityForm(isEdit=false){
+const m=document.createElement('div');
+m.className='modal active';
+m.innerHTML=`<div class="modal-content">
+<h2>${isEdit?'עריכה':'הוספה'}</h2>
+<div class="mb-4"><label>שם</label><input type="text" class="input" id="actName" value="${state.formData.name}"></div>
+<div class="grid-2 mb-4">
+<div><label>התחלה</label><select class="input" id="actStart">${timeOptions.map(t=>`<option value="${t}"${t===state.formData.startTime?' selected':''}>${t}</option>`).join('')}</select></div>
+<div><label>סיום</label><select class="input" id="actEnd">${timeOptions.map(t=>`<option value="${t}"${t===state.formData.endTime?' selected':''}>${t}</option>`).join('')}</select></div>
+</div>
+<p class="text-sm" style="text-align:center;margin-bottom:16px" id="duration"></p>
+<div class="mb-4"><label>קושי (0-10)</label><div class="grid-11">${Array.from({length:11},(_,i)=>`<button class="color-btn color-${i}${state.formData.difficulty===i?' selected':''}" data-type="difficulty" data-value="${i}" onclick="selectRating('difficulty',${i})">${i}</button>`).join('')}</div></div>
+<div class="mb-4"><label>כאב (0-10)</label><div class="grid-11">${Array.from({length:11},(_,i)=>`<button class="color-btn color-${i}${state.formData.pain===i?' selected':''}" data-type="pain" data-value="${i}" onclick="selectRating('pain',${i})">${i}</button>`).join('')}</div></div>
+<button class="btn btn-primary" onclick="addActivity()">${isEdit?'עדכן':'שמור'}</button>
+<button class="btn btn-gray mt-4" onclick="closeModal()">חזרה</button>
+</div>`;
+document.body.appendChild(m);
+updateDuration();
+document.getElementById('actStart').addEventListener('change',updateDuration);
+document.getElementById('actEnd').addEventListener('change',updateDuration);
+}
+
+function updateDuration(){
+const s=document.getElementById('actStart').value;
+const e=document.getElementById('actEnd').value;
+const d=calculateDuration(s,e);
+document.getElementById('duration').textContent=`משך: ${d} דקות`;
+}
+
+function selectRating(type,val){
+state.formData[type]=val;
+document.querySelectorAll(`[data-type="${type}"]`).forEach(b=>b.classList.toggle('selected',parseInt(b.dataset.value)===val));
+}
+
+function addActivity(){
+const name=document.getElementById('actName').value;
+const startTime=document.getElementById('actStart').value;
+const endTime=document.getElementById('actEnd').value;
+const{difficulty,pain,editingId}=state.formData;
+if(!name||difficulty===null||pain===null){showToast('⚠️ מלא את כל השדות');return;}
+const duration=calculateDuration(startTime,endTime);
+if(duration<=0){showToast('⚠️ שעת סיום חייבת אחרי התחלה');return;}
+if(!state.weeks[state.currentWeekId].days[state.selectedDay]){
+state.weeks[state.currentWeekId].days[state.selectedDay]=[];
+}
+const acts=state.weeks[state.currentWeekId].days[state.selectedDay];
+const activity={id:editingId||Date.now(),name,startTime,endTime,duration,difficulty,pain};
+if(editingId){
+state.weeks[state.currentWeekId].days[state.selectedDay]=acts.map(a=>a.id===editingId?activity:a);
+showToast('✓ עודכן');
+}else{
+state.weeks[state.currentWeekId].days[state.selectedDay]=[...acts,activity];
+showToast('✓ נשמר');
+}
+state.weeks[state.currentWeekId].days[state.selectedDay].sort((a,b)=>{
+const[ah,am]=a.startTime.split(':').map(Number);
+const[bh,bm]=b.startTime.split(':').map(Number);
+return(ah*60+am)-(bh*60+bm);
+});
+saveData();
+state.formData={name:'',startTime:'09:00',endTime:'10:00',difficulty:null,pain:null};
+closeModal();
+render();
+}
+
+function saveDay(){
+showToast('✓ היום נשמר');
+setTimeout(()=>{state.viewWeekId=state.currentWeekId;state.screen='stats';render();},500);
+}
+
+function goToStats(){
+const weekDays=getCurrentWeekDays();
+const recorded=dayNames.filter(d=>weekDays[d]&&weekDays[d].length>0);
+if(!recorded.length){showToast('⚠️ אין ימים בשבוע הנוכחי');return;}
+state.viewWeekId=state.currentWeekId;
+state.viewDay=recorded[recorded.length-1];
+state.screen='stats';
+render();
+}
+
+function navigateDay(dir){
+const weekDays=getViewWeekDays();
+const recorded=dayNames.filter(d=>weekDays[d]&&weekDays[d].length>0);
+const idx=recorded.indexOf(state.viewDay);
+if(dir===-1&&idx>0)state.viewDay=recorded[idx-1];
+else if(dir===1&&idx<recorded.length-1)state.viewDay=recorded[idx+1];
+render();
+}
+
+function goHome(){state.screen='home';render();}
+function closeModal(){document.querySelectorAll('.modal').forEach(m=>m.remove());}
+
+function showConfirmModal(message,onConfirm){
+const m=document.createElement('div');
+m.className='modal active';
+m.innerHTML=`<div class="modal-content" style="text-align:center">
+<p style="font-size:18px;margin-bottom:24px;color:#1f2937">${message}</p>
+<div style="display:flex;gap:12px">
+<button class="btn btn-gray" onclick="closeModal()">ביטול</button>
+<button class="btn" style="background:#ef4444;color:#fff" id="confirmYesBtn">כן</button>
+</div>
+</div>`;
+document.body.appendChild(m);
+document.getElementById('confirmYesBtn').onclick=function(){closeModal();onConfirm();};
+}
+
+function drawDailyChart(){
+const canvas=document.getElementById('dailyChart');
+if(!canvas)return;
+const ctx=canvas.getContext('2d');
+const acts=getViewWeekDays()[state.viewDay]||[];
+if(!acts.length)return;
+const w=canvas.width=canvas.offsetWidth;
+const h=canvas.height=canvas.offsetHeight;
+const p=40,bp=60;
+ctx.clearRect(0,0,w,h);
+ctx.strokeStyle='#e5e7eb';
+ctx.lineWidth=1;
+for(let i=0;i<=10;i++){
+const y=p+(h-p-bp)*(1-i/10);
+ctx.beginPath();ctx.moveTo(p,y);ctx.lineTo(w-p,y);ctx.stroke();
+ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='right';
+ctx.fillText(i,p-5,y+4);
+}
+ctx.strokeStyle='#3b82f6';ctx.lineWidth=2;ctx.beginPath();
+acts.forEach((act,i)=>{
+const x=p+(w-2*p)*(i/(acts.length-1||1));
+const y=p+(h-p-bp)*(1-act.pain/10);
+if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+});
+ctx.stroke();
+acts.forEach((act,i)=>{
+const x=p+(w-2*p)*(i/(acts.length-1||1));
+const y=p+(h-p-bp)*(1-act.pain/10);
+ctx.fillStyle='#3b82f6';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+});
+ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='center';
+const isMobile=w<600;
+if(isMobile&&acts.length>3){
+[0,Math.floor(acts.length/2),acts.length-1].forEach(idx=>{
+const x=p+(w-2*p)*(idx/(acts.length-1||1));
+ctx.fillText(acts[idx].startTime,x,h-bp+20);
+});
+}else{
+acts.forEach((act,i)=>{
+const x=p+(w-2*p)*(i/(acts.length-1||1));
+ctx.fillText(act.startTime,x,h-bp+20);
+});
+}
+ctx.fillStyle='#374151';ctx.font='bold 14px Arial';
+ctx.fillText('שעות היום',w/2,h-10);
+ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);
+ctx.fillText('רמת כאב (VAS)',0,0);ctx.restore();
+}
+
+function drawWeeklyChart(){
+const canvas=document.getElementById('weeklyChart');
+if(!canvas)return;
+const ctx=canvas.getContext('2d');
+const w=canvas.width=canvas.offsetWidth;
+const h=canvas.height=canvas.offsetHeight;
+const p=40,bp=60;
+ctx.clearRect(0,0,w,h);
+const weekDays=getViewWeekDays();
+const data=dayNames.map(day=>{
+const acts=weekDays[day]||[];
+if(!acts.length)return{avg:0,color:'#e5e7eb'};
+const avg=acts.reduce((s,a)=>s+a.pain,0)/acts.length;
+const isSuccess=acts.length>=3&&(acts[acts.length-1].pain-acts[0].pain)<=2;
+return{avg,color:isSuccess?'#22c55e':'#ef4444'};
+});
+const barWidth=(w-2*p)/dayNames.length-10;
+data.forEach((d,i)=>{
+const x=p+i*((w-2*p)/dayNames.length)+5;
+const barHeight=(h-p-bp)*(d.avg/10);
+const y=h-bp-barHeight;
+ctx.fillStyle=d.color;
+ctx.fillRect(x,y,barWidth,barHeight);
+ctx.fillStyle='#374151';ctx.font='12px Arial';ctx.textAlign='center';
+ctx.fillText(dayNames[i],x+barWidth/2,h-bp+20);
+});
+for(let i=0;i<=10;i++){
+const y=p+(h-p-bp)*(1-i/10);
+ctx.fillStyle='#6b7280';ctx.font='12px Arial';ctx.textAlign='right';
+ctx.fillText(i,p-5,y+4);
+}
+ctx.save();ctx.translate(15,h/2);ctx.rotate(-Math.PI/2);
+ctx.fillStyle='#374151';ctx.font='bold 14px Arial';ctx.textAlign='center';
+ctx.fillText('רמת כאב (VAS)',0,0);ctx.restore();
+}
+
+function render(){
+const app=document.getElementById('app');
+if(state.screen==='home')app.innerHTML=renderHomeScreen();
+else if(state.screen==='recording')app.innerHTML=renderRecordingScreen();
+else if(state.screen==='stats'){
+app.innerHTML=renderStatsScreen();
+setTimeout(()=>{drawDailyChart();drawWeeklyChart();},100);
+}
+}
+
+loadData();
 render();
 </script>
 </body>
